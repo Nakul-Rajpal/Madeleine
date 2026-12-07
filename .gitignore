@@ -1,0 +1,27 @@
+# Dependencies and builds
+node_modules/
+dist/
+
+# Your personal library (PDFs + notes). Never committed.
+data/
+
+# OS / editor
+.DS_Store
+*.log
+.vscode/
+.idea/
+
+# AI / design tooling (Claude, Impeccable)
+.claude/
+.impeccable/
+PRODUCT.md
+DESIGN.md
+
+# Photos and screenshots (the app's own icons in public/ are kept)
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.heic
+!public/**
