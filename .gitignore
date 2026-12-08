@@ -25,3 +25,4 @@ DESIGN.md
 *.webp
 *.heic
 !public/**
+!docs/images/**

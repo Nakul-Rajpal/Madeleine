@@ -190,8 +190,11 @@
 .pdf-slot .react-pdf__Page {
   background: #fff !important;
 }
+/* The text layer is an invisible copy laid over the rendered page. Keep it invisible when
+   selected (the global ::selection sets a text color), or the copy shows up doubled. */
 .pdf-slot .textLayer ::selection {
   background: rgb(255 193 40 / 0.45);
+  color: transparent;
 }
 .pdf-slot__num {
   position: absolute;
@@ -1026,6 +1029,15 @@
 .conn {
   display: grid;
   gap: 10px;
+}
+/* One column capped at the pane's width, so long paper titles truncate instead of
+   stretching the panel past the window edge. */
+.tab-body,
+.conn,
+.link-list,
+.link-add,
+.link-add__results {
+  grid-template-columns: minmax(0, 1fr);
 }
 .conn h3,
 .details__files h3 {
