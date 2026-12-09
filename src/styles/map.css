@@ -530,6 +530,15 @@ kbd {
   display: grid;
   gap: 12px;
 }
+/* One column capped at the board's width, so a long trail name truncates instead of
+   pushing every row's buttons (and the Add button) off the board. */
+.trails__body,
+.trail-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.trail-new .field {
+  min-width: 0;
+}
 .trails__intro {
   font-size: var(--fs-14);
   color: var(--ink-700);

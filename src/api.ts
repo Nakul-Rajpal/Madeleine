@@ -5,7 +5,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(url, init);
   } catch {
-    throw new Error('Can’t reach the Paper Island server. Is `npm start` still running?');
+    throw new Error('Can’t reach the Paper Island server. Is “npm start” still running in your terminal?');
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

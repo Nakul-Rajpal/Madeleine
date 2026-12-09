@@ -89,6 +89,17 @@ export const SWATCHES = [
   '#5B6CFF', // twilight
 ];
 
+/** Papers that aren't on any trail wear this blue, as the map legend says. */
+export const UNTRAILED = '#2E9BFF';
+
+/** Colour for a new trail: the first unused swatch, never the untrailed blue, so a paper on
+ *  a new trail never looks like it's on no trail at all. */
+export function nextTrailColor(used: string[]): string {
+  const taken = new Set(used.map((c) => c.toUpperCase()));
+  const pool = SWATCHES.filter((c) => c !== UNTRAILED);
+  return pool.find((c) => !taken.has(c)) ?? pool[used.length % pool.length];
+}
+
 /** Darken a hex colour, for the pressable lip under discs and pills. */
 export function shade(hex: string, amount = 0.18): string {
   const n = parseInt(hex.slice(1), 16);

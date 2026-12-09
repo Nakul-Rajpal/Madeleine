@@ -47,6 +47,6 @@ Then open **http://localhost:3737**. Press `Ctrl + C` in the terminal to stop it
 
 Your PDFs and notes are saved in the `data` folder, with a readable `notes.md` for each paper. It is never uploaded to GitHub. Copy the folder to back it up.
 
-If port 3737 taken? Run `PORT=4000 npm start`.
+If port 3737 is taken? Run `PORT=4000 npm start`.
 
 <sub>Screenshots use real generative UI papers. The notes summarise each paper's own abstract.</sub>

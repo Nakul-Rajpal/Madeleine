@@ -2,14 +2,13 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { BookOpen, Check, Plus } from 'lucide-react';
 import { useStore, uid } from '../store';
 import { badgeText, computeLayout, curve, linkPath, NODE_R, truncate, type Layout, type PlacedNode, type YearLayer } from '../lib/layout';
-import { inkOn, pillColors, pillVars, shade, zoneIcon } from '../lib/icons';
+import { UNTRAILED, inkOn, pillColors, pillVars, shade, zoneIcon } from '../lib/icons';
 import { openPaper } from '../lib/route';
 import type { Group, Paper } from '../types';
 import { Dock, EmptyIsland, TopBar, TrailsPanel } from './MapChrome';
 
 const THIS_YEAR = new Date().getFullYear();
 const STATUS_COLOR = { unread: '#9DB4D3', reading: '#FFB020', read: '#2FB874' } as const;
-const UNTRAILED = '#2E9BFF';
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export interface View {

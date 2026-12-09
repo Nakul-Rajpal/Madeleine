@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, FileUp, FolderOpen, Link2, Plus, Route, Trash2, X } from 'lucide-react';
 import { useStore, uid } from '../store';
-import { SWATCHES, pillVars } from '../lib/icons';
+import { nextTrailColor, pillVars } from '../lib/icons';
 import { openMap, openPaper } from '../lib/route';
 import type { Paper } from '../types';
 import { AutoTextarea } from './AutoTextarea';
@@ -66,8 +66,7 @@ export function ConnectionsTab({ paper }: { paper: Paper }) {
             e.preventDefault();
             const name = trailName.trim();
             if (!name) return;
-            const used = new Set(groups.map((g) => g.color));
-            setGroups((gs) => [...gs, { id: uid(), name, color: SWATCHES.find((c) => !used.has(c)) ?? SWATCHES[gs.length % SWATCHES.length], hidden: false, paperIds: [paper.id] }]);
+            setGroups((gs) => [...gs, { id: uid(), name, color: nextTrailColor(gs.map((g) => g.color)), hidden: false, paperIds: [paper.id] }]);
             setTrailName('');
           }}
         >
@@ -265,7 +264,7 @@ export function DetailsTab({ paper }: { paper: Paper }) {
               <button
                 className="btn btn--sm btn--coral"
                 onClick={async () => {
-                  await deletePaper(paper.id);
+                  if (!(await deletePaper(paper.id))) return;
                   openMap();
                   toast('Paper removed. Its files are in data/.trash', 'info');
                 }}

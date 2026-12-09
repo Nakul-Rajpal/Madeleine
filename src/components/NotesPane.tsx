@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import { BookOpen, Check, Clock, Info, LayoutList, ListOrdered, LoaderCircle, NotebookPen, Plus, Search, SlidersHorizontal, Star, Waypoints, X } from 'lucide-react';
 import { useStore, uid } from '../store';
 import { ZoneDisc, pillVars } from '../lib/icons';
@@ -112,12 +112,38 @@ export function NotesPane({
       });
   };
 
+  // The TL;DR saves shortly after you stop typing. Anything still waiting is saved right away
+  // when you leave the paper, and sent on its way if you close the tab.
+  const pendingSummary = useRef<{ id: string; summary: string } | null>(null);
+  const flushSummary = useCallback(() => {
+    window.clearTimeout(summaryTimer.current);
+    const pending = pendingSummary.current;
+    pendingSummary.current = null;
+    if (pending) updatePaper(pending.id, { summary: pending.summary });
+  }, [updatePaper]);
   const onSummary = (value: string) => {
     setSummary(value);
+    pendingSummary.current = { id: paper.id, summary: value };
     window.clearTimeout(summaryTimer.current);
-    summaryTimer.current = window.setTimeout(() => updatePaper(paper.id, { summary: value }), 600);
+    summaryTimer.current = window.setTimeout(flushSummary, 600);
   };
-  useEffect(() => () => window.clearTimeout(summaryTimer.current), []);
+  useEffect(() => {
+    const beforeUnload = () => {
+      const pending = pendingSummary.current;
+      if (!pending) return;
+      fetch(`/api/papers/${pending.id}`, {
+        method: 'PATCH',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ summary: pending.summary }),
+      });
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload);
+      flushSummary();
+    };
+  }, [flushSummary]);
 
   const q = query.trim().toLowerCase();
   const visibleNotes = (notes ?? []).filter(

@@ -33,7 +33,8 @@ interface State {
   createPaper: (meta: NewPaper, file?: File | null) => Promise<Paper | null>;
   updatePaper: (id: string, patch: Partial<Paper>) => Promise<void>;
   replacePaperLocal: (paper: Paper) => void;
-  deletePaper: (id: string) => Promise<void>;
+  /** Resolves true once the paper is gone; on failure it has already shown an error. */
+  deletePaper: (id: string) => Promise<boolean>;
   uploadPdf: (id: string, file: File) => Promise<void>;
   setGroups: (fn: (groups: Group[]) => Group[]) => void;
   setLinks: (fn: (links: Link[]) => Link[]) => void;
@@ -89,15 +90,24 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async createPaper(meta, file) {
+    let paper: Paper;
     try {
-      let paper = await api.createPaper(meta);
-      if (file) paper = await api.uploadPdf(paper.id, file);
-      set((s) => ({ library: { ...s.library, papers: [...s.library.papers, paper] } }));
-      return paper;
+      paper = await api.createPaper(meta);
     } catch (err) {
       get().toast((err as Error).message, 'error');
       return null;
     }
+    // The paper exists on disk now, so always show it. If its PDF didn't go up, say so
+    // rather than leaving a paper the map can't see until the next reload.
+    if (file) {
+      try {
+        paper = await api.uploadPdf(paper.id, file);
+      } catch (err) {
+        get().toast(`Added “${paper.title}” without its PDF: ${(err as Error).message} Attach it from the paper’s Details tab.`, 'error');
+      }
+    }
+    set((s) => ({ library: { ...s.library, papers: [...s.library.papers, paper] } }));
+    return paper;
   },
 
   async updatePaper(id, patch) {
@@ -129,8 +139,10 @@ export const useStore = create<State>((set, get) => ({
           groups: s.library.groups.map((g) => ({ ...g, paperIds: g.paperIds.filter((pid) => pid !== id) })),
         },
       }));
+      return true;
     } catch (err) {
       get().toast((err as Error).message, 'error');
+      return false;
     }
   },
 

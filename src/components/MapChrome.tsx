@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useStore, uid } from '../store';
 import { yearRange } from '../lib/layout';
-import { SWATCHES, pillVars } from '../lib/icons';
+import { SWATCHES, UNTRAILED, nextTrailColor, pillVars } from '../lib/icons';
 import { Logo } from './Chrome';
 import type { View } from './MapView';
 
@@ -103,8 +103,7 @@ export function TrailsPanel({ open, onToggle }: { open: boolean; onToggle: () =>
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const used = new Set(groups.map((g) => g.color));
-    const color = SWATCHES.find((c) => !used.has(c)) ?? SWATCHES[groups.length % SWATCHES.length];
+    const color = nextTrailColor(groups.map((g) => g.color));
     const id = uid();
     setGroups((gs) => [...gs, { id, name: trimmed, color, hidden: false, paperIds: [] }]);
     setUi({ tool: 'paint', activeGroupId: id });
@@ -240,7 +239,7 @@ export function TrailsPanel({ open, onToggle }: { open: boolean; onToggle: () =>
               <span className="legend__item"><i style={{ background: '#2FB874' }} /> Read</span>
             </>
           ) : (
-            <span className="legend__item"><i style={{ background: '#2E9BFF' }} /> Blue papers aren’t on a trail yet</span>
+            <span className="legend__item"><i style={{ background: UNTRAILED }} /> Blue papers aren’t on a trail yet</span>
           )}
         </div>
       </div>
@@ -364,22 +363,11 @@ export function Dock({ view, onZoom, onFit }: { view: View; onZoom: (factor: num
               <div className="map-settings__years">
                 <label>
                   <span className="label">First year</span>
-                  <input
-                    className="field num"
-                    type="number"
-                    placeholder="Earliest paper"
-                    value={settings.startYear ?? ''}
-                    onChange={(e) => setSettings({ startYear: e.target.value ? Number(e.target.value) : null })}
-                  />
+                  <YearInput placeholder="Earliest paper" value={settings.startYear} onCommit={(startYear) => setSettings({ startYear })} />
                 </label>
                 <label>
                   <span className="label">Last year</span>
-                  <input
-                    className="field num"
-                    type="number"
-                    value={settings.endYear}
-                    onChange={(e) => setSettings({ endYear: Number(e.target.value) || 2027 })}
-                  />
+                  <YearInput value={settings.endYear} onCommit={(endYear) => endYear && setSettings({ endYear })} />
                 </label>
               </div>
             </div>
@@ -402,6 +390,38 @@ export function Dock({ view, onZoom, onFit }: { view: View; onZoom: (factor: num
         </button>
       </div>
     </div>
+  );
+}
+
+const isYear = (text: string) => /^\d{4}$/.test(text) && Number(text) >= 1800 && Number(text) <= 2100;
+
+/** A year field that only changes the map once it holds a whole year, so typing "2", "20", "203"
+ *  on the way to "2030" never redraws the map with nonsense years. A half-typed year snaps back
+ *  when you leave the field. With a placeholder, leaving it empty means "no limit". */
+function YearInput({ value, placeholder, onCommit }: { value: number | null; placeholder?: string; onCommit: (year: number | null) => void }) {
+  const shown = value == null ? '' : String(value);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const settle = () => {
+    const text = draft.trim();
+    if (!text && placeholder) onCommit(null);
+    else if (!isYear(text)) setDraft(shown);
+  };
+  return (
+    <input
+      className="field num"
+      type="number"
+      min={1800}
+      max={2100}
+      placeholder={placeholder}
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (isYear(e.target.value)) onCommit(Number(e.target.value));
+      }}
+      onBlur={settle}
+      onKeyDown={(e) => e.key === 'Enter' && settle()}
+    />
   );
 }
 

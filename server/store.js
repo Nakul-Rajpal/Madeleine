@@ -232,7 +232,7 @@ export async function createStore(dataDir) {
           name: str(g.name, 120).trim() || 'Untitled trail',
           color: /^#[0-9a-f]{6}$/i.test(g.color) ? g.color : '#2E9BFF',
           hidden: Boolean(g.hidden),
-          paperIds: [...new Set((g.paperIds || []).filter((pid) => known.has(pid)))],
+          paperIds: [...new Set((Array.isArray(g.paperIds) ? g.paperIds : []).filter((pid) => known.has(pid)))],
         }));
       } else if (name === 'links') {
         const known = new Set(library.papers.map((p) => p.id));
@@ -263,8 +263,13 @@ export async function createStore(dataDir) {
 
     async setSettings(patch) {
       const s = library.settings;
-      if ('startYear' in patch) s.startYear = patch.startYear === null || patch.startYear === '' ? null : int(patch.startYear, null);
-      if ('endYear' in patch) s.endYear = int(patch.endYear, 2027);
+      // Same range a paper's year may take, so a mistyped year can't push every paper off the map.
+      const year = (v, fallback) => {
+        const y = int(v, fallback);
+        return y === null ? null : Math.min(2100, Math.max(1800, y));
+      };
+      if ('startYear' in patch) s.startYear = patch.startYear === null || patch.startYear === '' ? null : year(patch.startYear, null);
+      if ('endYear' in patch) s.endYear = year(patch.endYear, 2027);
       if ('orientation' in patch) s.orientation = patch.orientation === 'rows' ? 'rows' : 'columns';
       if ('showWires' in patch) s.showWires = Boolean(patch.showWires);
       if ('colorBy' in patch) s.colorBy = patch.colorBy === 'status' ? 'status' : 'trail';

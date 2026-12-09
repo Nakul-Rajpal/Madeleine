@@ -17,6 +17,12 @@ interface Row {
 
 let rowKey = 0;
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const startsLikePdf = (f: File) =>
+  f
+    .slice(0, 5)
+    .text()
+    .then((head) => head === '%PDF-')
+    .catch(() => true); // can't tell: let the server decide
 
 export function AddPaperDialog() {
   const adding = useStore((s) => s.adding);
@@ -31,9 +37,19 @@ export function AddPaperDialog() {
 
   const defaultYear = String(adding?.year ?? new Date().getFullYear());
 
-  const addFiles = (files: File[]) => {
-    const pdfs = files.filter((f) => isPdf(f) && !seen.current.has(f));
-    if (files.length && !pdfs.length) toast('Only PDF files can be added.', 'error');
+  const addFiles = async (files: File[]) => {
+    const named = files.filter((f) => isPdf(f) && !seen.current.has(f));
+    // A real PDF starts with "%PDF-" (the server checks the same). Catch renamed files here,
+    // before a paper is created for them.
+    const real = await Promise.all(named.map(startsLikePdf));
+    const pdfs = named.filter((f, i) => real[i] && !seen.current.has(f));
+    const fakes = named.filter((_, i) => !real[i]);
+    if (fakes.length)
+      toast(
+        fakes.length === 1 ? `“${fakes[0].name}” isn’t really a PDF, so it was skipped.` : `${fakes.length} files aren’t really PDFs, so they were skipped.`,
+        'error',
+      );
+    else if (files.length && !pdfs.length) toast('Only PDF files can be added.', 'error');
     const fresh: Row[] = pdfs.map((file) => {
       seen.current.add(file);
       return {

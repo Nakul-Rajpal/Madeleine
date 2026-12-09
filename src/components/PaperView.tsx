@@ -32,7 +32,10 @@ export function PaperView({ id }: { id: string }) {
   const [mobilePane, setMobilePane] = useState<'pdf' | 'notes'>('pdf');
 
   // ---------- load + autosave notes ----------
+  // A paper that isn't in the library gets the friendly "isn't on the island" card, not an error toast.
+  const exists = Boolean(paper);
   useEffect(() => {
+    if (!exists) return;
     let alive = true;
     api
       .notes(id)
@@ -45,7 +48,7 @@ export function PaperView({ id }: { id: string }) {
     return () => {
       alive = false;
     };
-  }, [id, toast]);
+  }, [id, exists, toast]);
 
   const flush = useCallback(async () => {
     window.clearTimeout(saveTimer.current);

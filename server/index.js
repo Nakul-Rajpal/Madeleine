@@ -65,7 +65,13 @@ api.put(
     if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 5).toString() !== '%PDF-') {
       return res.status(400).json({ error: 'That file does not look like a PDF.' });
     }
-    const name = decodeURIComponent(String(req.get('x-file-name') || 'paper.pdf'));
+    const raw = String(req.get('x-file-name') || 'paper.pdf');
+    let name = raw;
+    try {
+      name = decodeURIComponent(raw);
+    } catch {
+      // not valid percent-encoding: keep the name as sent
+    }
     res.json(await store.savePdf(id, req.body, name));
   }),
 );
