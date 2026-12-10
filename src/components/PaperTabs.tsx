@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, FileUp, FolderOpen, Link2, Plus, Route, Trash2, X } from 'lucide-react';
 import { useStore, uid } from '../store';
 import { nextTrailColor, pillVars } from '../lib/icons';
@@ -173,20 +173,30 @@ export function DetailsTab({ paper }: { paper: Paper }) {
   const toast = useStore((s) => s.toast);
   const [form, setForm] = useState(() => toForm(paper));
   const [confirm, setConfirm] = useState(false);
+  const dangerRef = useRef<HTMLElement>(null);
+  // The question appears at the very bottom of the tab: bring its buttons into view.
+  useEffect(() => {
+    if (confirm) dangerRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [confirm]);
 
   useEffect(() => setForm(toForm(paper)), [paper.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = (key: keyof ReturnType<typeof toForm>) => {
+  // After a save, show what the server kept (it trims, de-duplicates tags, clamps the year, names untitled papers).
+  const shownId = useRef(paper.id);
+  shownId.current = paper.id;
+  const save = async (key: keyof ReturnType<typeof toForm>) => {
+    const id = paper.id;
     const value = form[key];
     if (key === 'tags') {
-      updatePaper(paper.id, { tags: value.split(',').map((t) => t.trim()).filter(Boolean) });
+      await updatePaper(id, { tags: value.split(',').map((t) => t.trim()).filter(Boolean) });
     } else if (key === 'year') {
       const y = parseInt(value, 10);
-      if (y) updatePaper(paper.id, { year: y });
-      else setForm((f) => ({ ...f, year: String(paper.year) }));
+      if (y) await updatePaper(id, { year: y });
     } else if (value !== String(paper[key] ?? '')) {
-      updatePaper(paper.id, { [key]: value });
+      await updatePaper(id, { [key]: value });
     }
+    const saved = useStore.getState().library.papers.find((p) => p.id === id);
+    if (saved && shownId.current === id) setForm((f) => ({ ...f, [key]: toForm(saved)[key] }));
   };
   const field = (key: keyof ReturnType<typeof toForm>) => ({
     value: form[key],
@@ -251,7 +261,7 @@ export function DetailsTab({ paper }: { paper: Paper }) {
         {paper.pdfName && <span className="muted details__pdfname">Current: {paper.pdfName}</span>}
       </section>
 
-      <section className="details__danger">
+      <section className="details__danger" ref={dangerRef}>
         {confirm ? (
           <>
             <p>

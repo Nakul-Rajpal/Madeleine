@@ -1230,6 +1230,7 @@
   justify-items: start;
   padding-top: 8px;
   border-top: 2px dashed var(--line);
+  scroll-margin-bottom: 24px;
 }
 .details__danger-row {
   display: flex;

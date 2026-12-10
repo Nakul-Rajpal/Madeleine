@@ -225,7 +225,7 @@ export function TrailsPanel({ open, onToggle }: { open: boolean; onToggle: () =>
         )}
 
         <form className="trail-new" onSubmit={create}>
-          <input className="field" placeholder="New trail, e.g. Transformers" value={name} onChange={(e) => setName(e.target.value)} aria-label="New trail name" />
+          <input className="field" placeholder="e.g. Transformers" value={name} onChange={(e) => setName(e.target.value)} aria-label="New trail name" />
           <button className="btn btn--sm btn--sky" type="submit" disabled={!name.trim()}>
             <Plus size={16} strokeWidth={3} /> Add
           </button>

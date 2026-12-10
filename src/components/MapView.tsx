@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Plus } from 'lucide-react';
 import { useStore, uid } from '../store';
-import { badgeText, computeLayout, curve, linkPath, NODE_R, truncate, type Layout, type PlacedNode, type YearLayer } from '../lib/layout';
+import { badgeText, computeLayout, linkPath, NODE_R, pathBetween, truncate, type Layout, type PlacedNode, type YearLayer } from '../lib/layout';
 import { UNTRAILED, inkOn, pillColors, pillVars, shade, zoneIcon } from '../lib/icons';
 import { openPaper } from '../lib/route';
 import type { Group, Paper } from '../types';
@@ -322,7 +322,7 @@ const World = memo(function World({
   onActivate,
 }: WorldProps) {
   const { orientation } = layout;
-  const visibleGroups = groups.filter((g) => !g.hidden);
+  const visibleGroups = useMemo(() => groups.filter((g) => !g.hidden), [groups]);
 
   const colorOf = (paper: Paper) => {
     if (colorBy === 'status') return STATUS_COLOR[paper.status];
@@ -352,22 +352,22 @@ const World = memo(function World({
       for (let i = 1; i < years.length; i++) {
         for (const a of members.filter((n) => n.year === years[i - 1])) {
           for (const b of members.filter((n) => n.year === years[i])) {
-            segs.push({ key: `${g.id}:${a.id}:${b.id}`, group: g, a, b, d: curve(a, b, orientation, NODE_R + 2) });
+            segs.push({ key: `${g.id}:${a.id}:${b.id}`, group: g, a, b, d: pathBetween(a, b, layout, NODE_R + 2).d });
           }
         }
       }
     }
     return segs;
-  }, [visibleGroups, layout, orientation]);
+  }, [visibleGroups, layout]);
 
   const linkSegs = useMemo(
     () =>
       links.flatMap((l) => {
         const a = layout.byId.get(l.from);
         const b = layout.byId.get(l.to);
-        return a && b ? [{ link: l, ...linkPath(a, b, orientation) }] : [];
+        return a && b ? [{ link: l, ...linkPath(a, b, layout) }] : [];
       }),
-    [links, layout, orientation],
+    [links, layout],
   );
 
   const spot = spotlightGroupId ? groups.find((g) => g.id === spotlightGroupId) : null;

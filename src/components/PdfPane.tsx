@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ExternalLink, FileUp, LoaderCircle, Maximize2, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { Document, Page } from '../lib/pdf';
 import { useStore } from '../store';
@@ -81,17 +81,37 @@ export function PdfPane({
     return byPage;
   }, [notes]);
 
+  // Keep the reading position when the pages change size (zoom, dragging the divider, resizing the window):
+  // note how far into the current page we are, then put the view back there once the new sizes are laid out.
+  const anchor = useRef<{ page: number; within: number } | null>(null);
+  const holdPosition = () => {
+    const root = scrollRef.current;
+    const slot = root?.querySelector<HTMLElement>(`.pdf-slot[data-page="${pageRef.current}"]`);
+    anchor.current = root && slot ? { page: pageRef.current, within: (root.scrollTop - slot.offsetTop) / slot.offsetHeight } : null;
+  };
+
   // Fit-to-width sizing
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const ro = new ResizeObserver(() => {
+      holdPosition();
+      setWidth(el.clientWidth);
+    });
     ro.observe(el);
     setWidth(el.clientWidth);
     return () => ro.disconnect();
   }, [file]);
   const pageWidth = Math.max(240, Math.min(2600, Math.floor((width - 56) * zoom)));
   const ratioOf = (n: number) => ratios[n - 1] ?? ratios[0] ?? 1.294;
+
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    anchor.current = null;
+    const root = scrollRef.current;
+    const slot = a && root?.querySelector<HTMLElement>(`.pdf-slot[data-page="${a.page}"]`);
+    if (a && root && slot) root.scrollTop = slot.offsetTop + a.within * slot.offsetHeight;
+  }, [pageWidth]);
 
   // Render only the pages near the viewport.
   useEffect(() => {
@@ -145,17 +165,9 @@ export function PdfPane({
 
   useImperativeHandle(apiRef, () => ({ scrollToPage, currentPage: () => pageRef.current }), [scrollToPage]);
 
-  // Keep the reading position when zooming.
   const setZoomKeeping = (z: number) => {
-    const root = scrollRef.current;
-    const current = pageRef.current;
-    const slot = root?.querySelector<HTMLElement>(`.pdf-slot[data-page="${current}"]`);
-    const within = root && slot ? (root.scrollTop - slot.offsetTop) / slot.offsetHeight : 0;
+    holdPosition();
     setZoom(z);
-    requestAnimationFrame(() => {
-      const s = root?.querySelector<HTMLElement>(`.pdf-slot[data-page="${current}"]`);
-      if (root && s) root.scrollTop = s.offsetTop + within * s.offsetHeight;
-    });
   };
   const zoomStep = (dir: 1 | -1) => {
     const i = ZOOMS.findIndex((z) => z >= zoom - 0.001);

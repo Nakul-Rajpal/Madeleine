@@ -147,45 +147,113 @@ export function computeLayout(papers: Paper[], groups: Group[], links: Link[], s
   return { orientation, layers, nodes, ghosts, byId, signAt, bounds };
 }
 
-/** A smooth S-curve between two points that leaves and enters along the layer direction. */
-export function curve(a: { x: number; y: number }, b: { x: number; y: number }, orientation: Settings['orientation'], inset = 0) {
+type Pt = { x: number; y: number };
+
+/** Control points of a smooth S-curve that leaves and enters along the layer direction. */
+function sCurve(a: Pt, b: Pt, orientation: Settings['orientation'], inset: number): Pt[] {
   if (orientation === 'columns') {
     const dir = Math.sign(b.x - a.x) || 1;
     const x1 = a.x + dir * inset;
     const x2 = b.x - dir * inset;
     const dx = (x2 - x1) * 0.5;
-    return `M${x1},${a.y} C${x1 + dx},${a.y} ${x2 - dx},${b.y} ${x2},${b.y}`;
+    return [{ x: x1, y: a.y }, { x: x1 + dx, y: a.y }, { x: x2 - dx, y: b.y }, { x: x2, y: b.y }];
   }
   const dir = Math.sign(b.y - a.y) || 1;
   const y1 = a.y + dir * inset;
   const y2 = b.y - dir * inset;
   const dy = (y2 - y1) * 0.5;
-  return `M${a.x},${y1} C${a.x},${y1 + dy} ${b.x},${y2 - dy} ${b.x},${y2}`;
+  return [{ x: a.x, y: y1 }, { x: a.x, y: y1 + dy }, { x: b.x, y: y2 - dy }, { x: b.x, y: y2 }];
+}
+
+/** Control points of an arc that bows by (dx, dy) from the midpoint, trimmed `inset` short of each end. */
+function arc(a: Pt, b: Pt, dx: number, dy: number, inset: number): Pt[] {
+  const c = { x: (a.x + b.x) / 2 + dx, y: (a.y + b.y) / 2 + dy };
+  const off = (p: Pt) => {
+    const l = Math.hypot(c.x - p.x, c.y - p.y) || 1;
+    return { x: p.x + ((c.x - p.x) / l) * inset, y: p.y + ((c.y - p.y) / l) * inset };
+  };
+  return [off(a), c, off(b)];
+}
+
+const pathOf = (p: Pt[]) =>
+  p.length === 4
+    ? `M${p[0].x},${p[0].y} C${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`
+    : `M${p[0].x},${p[0].y} Q${p[1].x},${p[1].y} ${p[2].x},${p[2].y}`;
+
+function pointAt(p: Pt[], t: number): Pt {
+  const u = 1 - t;
+  if (p.length === 3) {
+    return { x: u * u * p[0].x + 2 * u * t * p[1].x + t * t * p[2].x, y: u * u * p[0].y + 2 * u * t * p[1].y + t * t * p[2].y };
+  }
+  const [k0, k1, k2, k3] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+  return { x: k0 * p[0].x + k1 * p[1].x + k2 * p[2].x + k3 * p[3].x, y: k0 * p[0].y + k1 * p[1].y + k2 * p[2].y + k3 * p[3].y };
+}
+
+const GHOST_R = 21;
+/** How far an arc keeps from the papers it passes: clear of their discs and the labels under them. */
+const CLEARANCE = { columns: 76, rows: 100 } as const;
+
+/** Route for a trail or link between papers in different years. Neighbouring years get a smooth S-curve.
+ *  Further apart, that curve can run straight through the papers, empty-year markers and signposts of the
+ *  years in between, which reads as if it connected them too, so it bows out around them instead. */
+export function pathBetween(a: PlacedNode, b: PlacedNode, layout: Layout, inset: number): { d: string; mx: number; my: number } {
+  const { orientation } = layout;
+  const done = (p: Pt[]) => {
+    const m = pointAt(p, 0.5);
+    return { d: pathOf(p), mx: m.x, my: m.y };
+  };
+  const s = sCurve(a, b, orientation, inset);
+  const lo = Math.min(a.year, b.year);
+  const hi = Math.max(a.year, b.year);
+  const span = hi - lo;
+  if (span < 2) return done(s);
+
+  const discs: { x: number; y: number; r: number }[] = [];
+  const signs: Pt[] = [];
+  for (const layer of layout.layers) {
+    if (layer.year < lo || layer.year > hi) continue;
+    for (const n of layer.nodes) if (n.id !== a.id && n.id !== b.id) discs.push({ x: n.x, y: n.y, r: (n.paper ? NODE_R : GHOST_R) + 8 });
+    signs.push(orientation === 'columns' ? { x: layer.main, y: layer.signAt } : { x: layer.signAt, y: layer.main });
+  }
+  // A signpost is a 108×62 board with a pointer towards its layer (down in columns, right in rows).
+  const inSign = (q: Pt, g: Pt) => {
+    const dx = q.x - g.x;
+    const dy = q.y - g.y;
+    return orientation === 'columns' ? Math.abs(dx) < 62 && dy > -39 && dy < 52 : Math.abs(dy) < 39 && dx > -62 && dx < 76;
+  };
+  const steps = Math.max(24, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 16));
+  const hits = (p: Pt[]) => {
+    const hit = new Set<object>();
+    for (let i = 1; i < steps; i++) {
+      const q = pointAt(p, i / steps);
+      for (const d of discs) if (Math.hypot(q.x - d.x, q.y - d.y) < d.r) hit.add(d);
+      for (const g of signs) if (inSign(q, g)) hit.add(g);
+    }
+    return hit.size;
+  };
+
+  // Bow so the arc clears the nearest layer in between by CLEARANCE: its offset there is 2f(1-f)·bow, f = 1/span.
+  const base = (CLEARANCE[orientation] * span * span) / (2 * (span - 1));
+  let best = s;
+  let fewest = hits(s);
+  for (const bow of [base, -base, base * 1.7, -base * 1.7]) {
+    if (!fewest) break;
+    const p = orientation === 'columns' ? arc(a, b, 0, bow, inset) : arc(a, b, bow, 0, inset);
+    const n = hits(p);
+    if (n < fewest) [best, fewest] = [p, n];
+  }
+  return done(best);
 }
 
 /** Link between two papers, plus a point to hang its label on.
  *  Same-year links bow outward so they don't run through the other nodes in that year. */
-export function linkPath(a: PlacedNode, b: PlacedNode, orientation: Settings['orientation']) {
-  if (a.year !== b.year) {
-    return { d: curve(a, b, orientation, NODE_R + 7), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
-  }
+export function linkPath(a: PlacedNode, b: PlacedNode, layout: Layout) {
+  if (a.year !== b.year) return pathBetween(a, b, layout, NODE_R + 7);
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   const bow = Math.min(150, 46 + len * 0.35);
-  const cx = (a.x + b.x) / 2 + (orientation === 'columns' ? bow : 0);
-  const cy = (a.y + b.y) / 2 + (orientation === 'columns' ? 0 : bow);
-  const off = (p: { x: number; y: number }) => {
-    const vx = cx - p.x;
-    const vy = cy - p.y;
-    const l = Math.hypot(vx, vy) || 1;
-    return { x: p.x + (vx / l) * (NODE_R + 7), y: p.y + (vy / l) * (NODE_R + 7) };
-  };
-  const s = off(a);
-  const e = off(b);
-  return {
-    d: `M${s.x},${s.y} Q${cx},${cy} ${e.x},${e.y}`,
-    mx: 0.25 * s.x + 0.5 * cx + 0.25 * e.x,
-    my: 0.25 * s.y + 0.5 * cy + 0.25 * e.y,
-  };
+  const p = layout.orientation === 'columns' ? arc(a, b, bow, 0, NODE_R + 7) : arc(a, b, 0, bow, NODE_R + 7);
+  const m = pointAt(p, 0.5);
+  return { d: pathOf(p), mx: m.x, my: m.y };
 }
 
 const STOP = new Set(['a', 'an', 'the', 'of', 'on', 'in', 'for', 'and', 'to', 'with', 'via', 'is', 'are', 'by', 'from', 'at', 'towards', 'toward']);
